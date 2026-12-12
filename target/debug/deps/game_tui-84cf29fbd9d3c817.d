@@ -1,0 +1,6 @@
+/home/bartek/Projekty/game-tui/target/debug/deps/game_tui-84cf29fbd9d3c817.d: src/main.rs src/config.rs
+
+/home/bartek/Projekty/game-tui/target/debug/deps/libgame_tui-84cf29fbd9d3c817.rmeta: src/main.rs src/config.rs
+
+src/main.rs:
+src/config.rs:

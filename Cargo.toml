@@ -1,0 +1,10 @@
+[package]
+name = "game-tui"
+version = "0.1.0"
+edition = "2024"
+
+# Dependencie potrzebne tylko dla tego etapu:
+[dependencies]
+toml = "0.8"
+
+# Brak dodatkowych binarnych / dev-dependencji.
