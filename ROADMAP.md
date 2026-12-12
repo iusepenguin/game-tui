@@ -1,21 +1,21 @@
-# Roadmapa wdrożenia
+# Implementation Roadmap
 
-Zasada: realizujemy jeden etap naraz. Każdy etap kończy się działającym `cargo check` / `cargo run` oraz commitem w Gicie.
+Rule: implement one stage at a time. Every stage ends with a passing `cargo check` / `cargo run` and a Git commit.
 
-- [ ] **Etap 0: Szkielet projektu i model danych**
-  Inicjalizacja projektu Cargo, struktura katalogów (`src/model.rs`, `src/config.rs`, `src/sources/`, `src/launcher.rs`, `src/ui.rs`), definicja `Game`, `SourceKind`, traitu `GameSource` oraz wczytywanie podstawowego `config.toml` z sensownymi domyślnymi wartościami.
+- [x] **Stage 0: Project skeleton and data model**
+  Initialize Cargo project, directory structure (`src/model.rs`, `src/config.rs`, `src/sources/`, `src/launcher.rs`, `src/ui.rs`), define `Game`, `SourceKind`, `GameSource` trait, and load `config.toml` with sensible defaults.
 
-- [ ] **Etap 1: Moduł Steam (bez TUI — test w CLI)**
-  Implementacja `SteamSource`: czytanie `libraryfolders.vdf`, parsowanie `appmanifest_*.acf`, odfiltrowanie Protonów/runtime'ów. Na tym etapie `main.rs` po prostu wypisuje listę znalezionych gier w terminalu (`println!`), żeby łatwo zweryfikować parser.
+- [ ] **Stage 1: Steam source (CLI verification, no TUI)**
+  Implement `SteamSource`: parse `libraryfolders.vdf`, scan `appmanifest_*.acf`, filter out Proton/runtimes. Print discovered games in `main.rs` via `println!` to verify parsing.
 
-- [ ] **Etap 2: Moduł Lutris i Heroic (nadal test w CLI)**
-  Osobna implementacja `LutrisSource` (SQLite read-only) oraz `HeroicSource` (JSON-y). Brakujący launcher na dysku nie może powodować błędu — ma po prostu zwrócić pustą listę.
+- [ ] **Stage 2: Lutris and Heroic sources (CLI verification)**
+  Implement `LutrisSource` (read-only SQLite) and `HeroicSource` (JSON files). Missing launchers or files must not error or panic—return an empty `Vec`.
 
-- [ ] **Etap 3: Mechanizm uruchamiania gier (`launcher.rs`)**
-  Funkcja odpalająca wybraną grę jako odpięty proces w tle (`Command::new` z wyciszonym `stdin/stdout/stderr`), testowana na po jednej grze z każdego źródła (weryfikacja, że nie wyskakuje główne okno Steama/Lutrisa/Heroic).
+- [ ] **Stage 3: Game launcher (`launcher.rs`)**
+  Spawn selected game as a detached background process (`Command::new` with null `stdin`/`stdout`/`stderr`). Verify on one game per source that main launcher windows do not pop up.
 
-- [ ] **Etap 4: Interfejs TUI (Ratatui)**
-  Podpięcie listy gier do Ratatui: nawigacja klawiaturą, pasek wyszukiwania (`/`), przełączanie filtra źródła (`Tab`), uruchamianie pod `Enter`, czyste wyjście pod `q`.
+- [ ] **Stage 4: TUI interface (Ratatui)**
+  Wire the game list into Ratatui: keyboard navigation, live search bar (`/`), source filter toggle (`Tab`), launch on `Enter`, clean exit on `q`.
 
-- [ ] **Etap 5: Szlif i ergonomia**
-  Ukrywanie niechcianych wpisów w `config.toml`, zapamiętywanie ostatnio uruchamianych gier / sortowanie, obsługa braku `config.toml` przy pierwszym starcie.
+- [ ] **Stage 5: Polish and ergonomics**
+  Hide unwanted entries via `config.toml`, sorting / recently played tracking, graceful handling of missing `config.toml` on first run.
