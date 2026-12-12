@@ -107,10 +107,11 @@ impl SteamSource {
         }
     }
 
-    fn parse_acf(content: &str) -> Option<(String, String, u64)> {
+    fn parse_acf(content: &str) -> Option<(String, String, u64, Option<String>)> {
         let mut appid = None;
         let mut name = None;
         let mut state_flags = 0;
+        let mut installdir = None;
 
         for line in content.lines() {
             let trimmed = line.trim();
@@ -132,11 +133,16 @@ impl SteamSource {
                         state_flags = flags;
                     }
                 }
+            } else if trimmed.starts_with("\"installdir\"") {
+                let val = Self::extract_vdf_value(trimmed, "installdir");
+                if let Some(v) = val {
+                    installdir = Some(v);
+                }
             }
         }
 
         if let (Some(id), Some(n)) = (appid, name) {
-            Some((id, n, state_flags))
+            Some((id, n, state_flags, installdir))
         } else {
             None
         }
@@ -158,6 +164,31 @@ impl SteamSource {
         let val = val.strip_suffix('"').unwrap_or(val);
         
         Some(val.to_string())
+    }
+
+    fn is_excluded_title(title: &str) -> bool {
+        let lower_title = title.to_lowercase();
+        
+        // Existing exclusions
+        if lower_title.contains("proton") || 
+           lower_title.contains("steam linux runtime") || 
+           lower_title.contains("steamvr") {
+            return true;
+        }
+
+        // New exclusions
+        if lower_title.contains("soundtrack") {
+            return true;
+        }
+
+        // Check for "ost" as a whole word
+        // Split by non-alphanumeric characters
+        let words: Vec<&str> = lower_title.split(|c: char| !c.is_alphanumeric()).collect();
+        if words.iter().any(|w| *w == "ost") {
+            return true;
+        }
+
+        false
     }
 }
 
@@ -191,7 +222,7 @@ impl GameSource for SteamSource {
                     if file_name_str.starts_with("appmanifest_") && file_name_str.ends_with(".acf") {
                         let file_path = entry.path();
                         if let Ok(content) = fs::read_to_string(&file_path) {
-                            if let Some((appid, title, state_flags)) = Self::parse_acf(&content) {
+                            if let Some((appid, title, state_flags, installdir)) = Self::parse_acf(&content) {
                                 // Check installed bit (bit 4, value 4)
                                 if state_flags & 4 != 0 {
                                     // Exclude non-game entries
@@ -199,11 +230,23 @@ impl GameSource for SteamSource {
                                         continue;
                                     }
                                     
-                                    let lower_title = title.to_lowercase();
-                                    if lower_title.contains("proton") || 
-                                       lower_title.contains("steam linux runtime") || 
-                                       lower_title.contains("steamvr") {
+                                    // Check title exclusions
+                                    if Self::is_excluded_title(&title) {
                                         continue;
+                                    }
+
+                                    // Check soundtrack filtering based on installdir
+                                    if let Some(installdir_val) = &installdir {
+                                        if !installdir_val.is_empty() {
+                                            // <library_path>/steamapps/music/<installdir>
+                                            let music_path = steamapps_dir.join("music").join(installdir_val);
+                                            // <library_path>/steamapps/common/<installdir>
+                                            let common_path = steamapps_dir.join("common").join(installdir_val);
+                                            
+                                            if music_path.exists() && !common_path.exists() {
+                                                continue;
+                                            }
+                                        }
                                     }
 
                                     games.push(Game {
