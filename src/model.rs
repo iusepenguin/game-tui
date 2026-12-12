@@ -5,9 +5,13 @@ pub struct Game {
     pub launch_args: Vec<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum SourceKind {
     Steam,
     Lutris,
     Heroic,
+}
+
+pub trait GameSource {
+    fn scan(&self) -> Vec<Game>;
 }
