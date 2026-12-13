@@ -257,7 +257,7 @@ impl GameSource for SteamSource {
                                             "steam".to_string(),
                                             "-silent".to_string(),
                                             "-applaunch".to_string(),
-                                            appid
+                                            appid.to_string()
                                         ],
                                     });
                                 }

@@ -89,9 +89,8 @@ impl GameSource for HeroicSource {
                                 title,
                                 source: SourceKind::Heroic,
                                 launch_args: vec![
-                                    "heroic".to_string(),
-                                    "--no-gui".to_string(),
-                                    format!("heroic://launch/legendary/{}", app_name),
+                                    "xdg-open".to_string(),
+                                    format!("heroic://launch?appName={}&runner={}", app_name, "legendary"),
                                 ],
                             });
                         }
@@ -135,9 +134,8 @@ impl GameSource for HeroicSource {
                                 title,
                                 source: SourceKind::Heroic,
                                 launch_args: vec![
-                                    "heroic".to_string(),
-                                    "--no-gui".to_string(),
-                                    format!("heroic://launch/gog/{}", app_name),
+                                    "xdg-open".to_string(),
+                                    format!("heroic://launch?appName={}&runner={}", app_name, "gog"),
                                 ],
                             });
                         }
@@ -178,9 +176,8 @@ impl GameSource for HeroicSource {
                                 title,
                                 source: SourceKind::Heroic,
                                 launch_args: vec![
-                                    "heroic".to_string(),
-                                    "--no-gui".to_string(),
-                                    format!("heroic://launch/nile/{}", app_id),
+                                    "xdg-open".to_string(),
+                                    format!("heroic://launch?appName={}&runner={}", app_id, "nile"),
                                 ],
                             });
                         }
@@ -215,9 +212,8 @@ impl GameSource for HeroicSource {
                                 title,
                                 source: SourceKind::Heroic,
                                 launch_args: vec![
-                                    "heroic".to_string(),
-                                    "--no-gui".to_string(),
-                                    format!("heroic://launch/sideload/{}", app_name),
+                                    "xdg-open".to_string(),
+                                    format!("heroic://launch?appName={}&runner={}", app_name, "sideload"),
                                 ],
                             });
                         }
