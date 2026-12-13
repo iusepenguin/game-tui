@@ -33,6 +33,11 @@ pub fn run(mut games: Vec<Game>, exit_on_launch: bool) -> Result<()> {
         // Unlike a plain `usize`, it allows Ratatui to manage complex list navigation (scrolling) 
         // efficiently, ensuring the user's view remains stable when the list content or size changes slightly.
         list_state: ListState::default(),
+        // WHY page_size:
+        // Represents the number of items visible in the list area at once.
+        // Derived dynamically during rendering to account for window resizing (critical for tiling WMs).
+        // Initialized to 10 as a safe fallback before the first render pass.
+        page_size: 10,
     };
     
     app.refresh_filtered();
@@ -123,6 +128,11 @@ struct AppState {
     // Unlike a plain `usize`, it allows Ratatui to manage complex list navigation (scrolling) 
     // efficiently, ensuring the user's view remains stable when the list content or size changes slightly.
     list_state: ListState,
+    // WHY page_size:
+    // Represents the number of items visible in the list area at once.
+    // Derived dynamically during rendering to account for window resizing (critical for tiling WMs).
+    // Initialized to 10 as a safe fallback before the first render pass.
+    page_size: usize,
 }
 
 impl AppState {
@@ -184,6 +194,58 @@ impl AppState {
         };
         self.refresh_filtered();
     }
+
+    /// Selects the first item in the filtered list.
+    /// WHY: Provides intuitive jump-to-top navigation (Home key).
+    /// SAFE: No-op if the list is empty to prevent indexing into an empty vector.
+    fn select_first(&mut self) {
+        if !self.filtered.is_empty() {
+            self.selected = 0;
+            self.list_state.select(Some(0));
+        }
+    }
+
+    /// Selects the last item in the filtered list.
+    /// WHY: Provides intuitive jump-to-bottom navigation (End key).
+    /// SAFE: No-op if the list is empty. Uses `saturating_sub` logic via direct assignment 
+    /// since `len > 0` is guaranteed by the guard, preventing underflow.
+    fn select_last(&mut self) {
+        if !self.filtered.is_empty() {
+            // `len` is at least 1, so `len - 1` is safe.
+            self.selected = self.filtered.len() - 1;
+            self.list_state.select(Some(self.selected));
+        }
+    }
+
+    /// Moves selection up by one page.
+    /// WHY: Clamping (via `saturating_sub`) is preferred over wrap-around for page jumps 
+    /// because wrapping would cause disorienting jumps to the end of the list when 
+    /// pressing PageUp at the top. Clamping keeps the user at the top (0).
+    /// SAFE: No-op if list is empty. `saturating_sub` prevents integer underflow panics 
+    /// in Rust when the current selection is less than `page_size`.
+    fn page_up(&mut self) {
+        if self.filtered.is_empty() {
+            return;
+        }
+        let new_sel = self.selected.saturating_sub(self.page_size);
+        self.selected = new_sel;
+        self.list_state.select(Some(self.selected));
+    }
+
+    /// Moves selection down by one page.
+    /// WHY: Clamping (via `min(len - 1)`) is preferred over wrap-around to prevent 
+    /// jumping to the start of the list when pressing PageDown at the bottom.
+    /// SAFE: No-op if list is empty. Uses `min` to ensure the index never exceeds 
+    /// the last valid index, preventing out-of-bounds access or underflow in subsequent logic.
+    fn page_down(&mut self) {
+        if self.filtered.is_empty() {
+            return;
+        }
+        let len = self.filtered.len();
+        let new_sel = (self.selected as usize).saturating_add(self.page_size).min(len - 1);
+        self.selected = new_sel;
+        self.list_state.select(Some(self.selected));
+    }
 }
 
 fn handle_normal_key(app: &mut AppState, code: KeyCode, launched_successfully: &mut bool) -> Result<()> {
@@ -198,6 +260,22 @@ fn handle_normal_key(app: &mut AppState, code: KeyCode, launched_successfully: &
         }
         KeyCode::Char('k') | KeyCode::Up => {
             app.move_selection(-1);
+        }
+        // WHY PageUp/PageDown/Home/End:
+        // These keys allow for faster navigation in long lists.
+        // They are handled in both Normal and Search modes as they are non-printable 
+        // navigation keys that do not interfere with text input.
+        KeyCode::PageUp => {
+            app.page_up();
+        }
+        KeyCode::PageDown => {
+            app.page_down();
+        }
+        KeyCode::Home => {
+            app.select_first();
+        }
+        KeyCode::End => {
+            app.select_last();
         }
         KeyCode::Tab => {
             app.cycle_filter();
@@ -246,6 +324,22 @@ fn handle_search_key(app: &mut AppState, code: KeyCode) -> Result<()> {
         KeyCode::Up => {
             app.move_selection(-1);
         }
+        // WHY PageUp/PageDown/Home/End in Search Mode:
+        // Users often search for items in long lists. Allowing navigation keys during 
+        // search prevents the need to exit search mode to jump to top/bottom or page up/down,
+        // improving efficiency and discoverability.
+        KeyCode::PageUp => {
+            app.page_up();
+        }
+        KeyCode::PageDown => {
+            app.page_down();
+        }
+        KeyCode::Home => {
+            app.select_first();
+        }
+        KeyCode::End => {
+            app.select_last();
+        }
         KeyCode::Enter => {
             app.search_mode = false;
         }
@@ -268,6 +362,17 @@ fn ui(f: &mut Frame, app: &mut AppState) {
             Constraint::Length(3),
         ])
         .split(f.area());
+
+    // WHY dynamic page_size update:
+    // We calculate the visible height of the list area (excluding borders) to determine
+    // how many items fit on screen. This is critical for tiling WMs (like Sway/i3) where 
+    // window dimensions change dynamically. Using a static value would result in 
+    // inaccurate page jumps.
+    // `chunks[1]` is the middle section containing the game list.
+    // We subtract 2 to account for the top and bottom borders of the Block widget.
+    // `saturating_sub` and `max(1)` ensure we never have a zero or negative page size,
+    // preventing division-by-zero or invalid navigation steps.
+    app.page_size = chunks[1].height.saturating_sub(2).max(1) as usize;
 
     // Top Bar
     let filter_label = match app.filter_source {
@@ -368,7 +473,7 @@ fn ui(f: &mut Frame, app: &mut AppState) {
     // WHY surface Esc:
     // Surfacing the `Esc` shortcut in the footer improves discoverability of the search-clearing behavior
     // without introducing redundant keybindings or cluttering the top bar, keeping the UI minimal and intuitive.
-    let hints = "j/k ↑/↓ Move | / Search | Esc Clear | Tab Filter | Enter Launch | q Quit";
+    let hints = "j/k ↑/↓ Move | PgUp/PgDn Page | Home/End Jump | / Search | Esc Clear | Tab Filter | Enter Launch | q Quit";
     
     let bottom_block = Block::default()
         .borders(Borders::ALL)
