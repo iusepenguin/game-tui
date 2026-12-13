@@ -249,15 +249,15 @@ impl GameSource for SteamSource {
                                         }
                                     }
 
+                                    // Use xdg-open with the Steam URI scheme to delegate launching to the desktop environment.
+                                    // This avoids IPC issues with a running Steam client and aligns with standard Linux URI handling.
                                     games.push(Game {
                                         id: appid.clone(),
                                         title: title.clone(),
                                         source: SourceKind::Steam,
                                         launch_args: vec![
-                                            "steam".to_string(),
-                                            "-silent".to_string(),
-                                            "-applaunch".to_string(),
-                                            appid.to_string()
+                                            "xdg-open".to_string(),
+                                            format!("steam://rungameid/{}", appid)
                                         ],
                                     });
                                 }
