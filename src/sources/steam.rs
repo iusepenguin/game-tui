@@ -1,5 +1,6 @@
 use crate::config::load_config;
 use crate::model::{Game, GameSource, SourceKind};
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -47,20 +48,29 @@ impl SteamSource {
         // Determine if base_path already points to steamapps
         let is_steamapps = self.base_path.file_name().and_then(|n| n.to_str()) == Some("steamapps");
         
-        // Potential location for libraryfolders.vdf
-        // If is_steamapps, vdf is likely in parent (Steam directory)
-        // If not is_steamapps, vdf is likely in base_path itself
-        let vdf_path = if is_steamapps {
-            self.base_path.parent().map(|p| p.join("libraryfolders.vdf"))
+        // Steam places libraryfolders.vdf inside the steamapps/ directory or in a config/ subdirectory,
+        // not in the root Steam directory. We check these specific locations in order of likelihood.
+        let vdf_candidates: Vec<PathBuf> = if is_steamapps {
+            let parent = self.base_path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+            vec![
+                self.base_path.join("libraryfolders.vdf"),
+                parent.join("config").join("libraryfolders.vdf"),
+                parent.join("libraryfolders.vdf"),
+            ]
         } else {
-            Some(self.base_path.join("libraryfolders.vdf"))
+            vec![
+                self.base_path.join("steamapps").join("libraryfolders.vdf"),
+                self.base_path.join("config").join("libraryfolders.vdf"),
+                self.base_path.join("libraryfolders.vdf"),
+            ]
         };
 
-        if let Some(vdf_file) = vdf_path {
+        for vdf_file in vdf_candidates {
             if vdf_file.exists() {
                 if let Ok(content) = fs::read_to_string(&vdf_file) {
                     if let Some(path_vals) = self.extract_paths_from_vdf(&content) {
                         paths.extend(path_vals);
+                        break; // Found a valid VDF file, stop checking candidates
                     }
                 }
             }
@@ -196,8 +206,24 @@ impl GameSource for SteamSource {
     fn scan(&self) -> Vec<Game> {
         let mut games = Vec::new();
         let library_paths = self.get_library_paths();
-
+        
+        // Canonicalize library paths to handle symlinks correctly.
+        // This ensures that different paths pointing to the same physical directory
+        // (e.g., via symlinks or bind mounts) are deduplicated to prevent scanning the same files twice.
+        let mut unique_lib_paths = HashSet::new();
+        let mut canonicalized_paths = Vec::new();
         for lib_path in library_paths {
+            let canonical = fs::canonicalize(&lib_path).unwrap_or_else(|_| lib_path.clone());
+            if unique_lib_paths.insert(canonical.clone()) {
+                canonicalized_paths.push(canonical);
+            }
+        }
+
+        // Track seen AppIDs to ensure a game is only added once, even if it appears
+        // in multiple libraries (e.g., if a library is symlinked or listed twice in config).
+        let mut seen_appids = HashSet::new();
+
+        for lib_path in canonicalized_paths {
             // lib_path from libraryfolders.vdf is usually the Steam root or library root.
             // The spec says: "Scan appmanifest_*.acf files in each library's steamapps/ directory."
             // If lib_path ends in "Steam", we need to append "steamapps".
@@ -230,6 +256,11 @@ impl GameSource for SteamSource {
                                         continue;
                                     }
                                     
+                                    // Skip if we have already processed this AppID to avoid duplicates
+                                    if !seen_appids.insert(appid.clone()) {
+                                        continue;
+                                    }
+
                                     // Check title exclusions
                                     if Self::is_excluded_title(&title) {
                                         continue;
